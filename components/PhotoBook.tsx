@@ -25,38 +25,50 @@ const coverChrome = () => (
   </>
 );
 
-// レンズを模したエンブレム（実際の 8 枚羽根絞りの運動を再現）。
-// 実際の絞りでは、各羽根は鏡筒内側のピボットピン（半径 Rp の円周上の点 P_i）を軸に
-// 回転し、羽根の「刃先」は自分のピンから始まる直線（P_i → 先端 T_i）そのもの。
-// 羽根本体は刃先の後ろ側（回転の後方）に広がり、隣り合う羽根の上に重なっていく。
-// 羽根を φ 回すと刃先となる直線は P_i の周りを回るので、その直線からレンズ中心 O
-// までの距離（＝開口の半径）は常に
-//   r(φ) = Rp · sin(φ)
-// となり、開口は常に「中央に据わった正八角形」として開閉する。
-// 全閉では刃先がすべて中心 O を通り、羽根が風車状に重なって隙間なく閉じる。
-// 数値検証（Rp=34, 刃先長 40, 羽根の張り 100°）で φ=0〜44° まで
-// 実測 r(φ) = Rp·sin(φ) と一致、偏心・余分な隙間はいずれもゼロ。
-//   --iris: 0   → r = 0（完全閉）
-//   --iris: 8   → r ≈ 4.7（既定・わずかに開いた状態）
-//   --iris: 32  → r ≈ 18（鏡筒 R=40 に対し f/2.2 相当の大きな開口）
-// page-flip は button 要素上のポインター操作をページめくりに使わないため、
-// タップしてもページがめくれず、モバイルでも安全に操作できる。
+// レンズを模したエンブレム（8枚の螺旋状絞り羽根）。
+// 各羽根はレンズ外周上のピボットを中心に独立回転する。
+// 開放時の羽根は、レンズ円周上に長さ LENS_R の円弧を持つ環状セクター。
+// セクターの内側境界は半径 LENS_R、外側境界は LENS_R + BLADE_DEPTH。
+// そのため開放時には羽根本体がレンズ外にあり、円弧の辺だけが外周に一致する。
+// 正角度へ回転するとセクターがレンズ内へ入り、隣接羽根と重なりながら開口を覆う。
+// 鏡筒（r=LENS_R）でクリップされるため、負角度ではセクターが外側へ退いて
+// 羽根が完全に消える。CSS 側の回転角は 0 度以上（0 度が最大開放）にする。
 const LENS_R = 40;
-// 羽根の形状は viewBox 絶対座標で保持し、--px/--py にその羽根の回転中心（= ピボットピン）を持たせる。
-// CSS 側で transform-box: view-box / transform-origin: var(--px) var(--py) を当てることで、
-// 刃が実際に「見えるピンの上で」回転する。
-// d は「ピン P → 刃先 T（中心を越えて反対側へ）→ 外周円 R=46 の弧 → ピンへ戻る」。
-// 外周は鏡筒（R=40）より外側なのでクリップで消え、見えるのは刃先と羽根の重なりだけ。
-const BLADES: { d: string; px: number; py: number }[] = [
-  { d: "M 84 50 L 44 50 L 42.01 4.7 A 46 46 0 0 1 96 50 Z", px: 84, py: 50 },
-  { d: "M 74.04 74.04 L 45.76 45.76 L 76.38 12.32 A 46 46 0 0 1 82.53 82.53 Z", px: 74.04, py: 74.04 },
-  { d: "M 50 84 L 50 44 L 95.3 42.01 A 46 46 0 0 1 50 96 Z", px: 50, py: 84 },
-  { d: "M 25.96 74.04 L 54.24 45.76 L 87.68 76.38 A 46 46 0 0 1 17.47 82.53 Z", px: 25.96, py: 74.04 },
-  { d: "M 16 50 L 56 50 L 57.99 95.3 A 46 46 0 0 1 4 50 Z", px: 16, py: 50 },
-  { d: "M 25.96 25.96 L 54.24 54.24 L 23.62 87.68 A 46 46 0 0 1 17.47 17.47 Z", px: 25.96, py: 25.96 },
-  { d: "M 50 16 L 50 56 L 4.7 57.99 A 46 46 0 0 1 50 4 Z", px: 50, py: 16 },
-  { d: "M 74.04 25.96 L 45.76 54.24 L 12.32 23.62 A 46 46 0 0 1 82.53 17.47 Z", px: 74.04, py: 25.96 },
-];
+const BLADE_COUNT = 8;
+const BLADE_ARC_LENGTH = LENS_R * 2;
+const BLADE_ARC_ANGLE = BLADE_ARC_LENGTH / LENS_R; // 1 radian
+const BLADE_DEPTH = 28;
+
+type Blade = { d: string; px: number; py: number };
+
+const polar = (radius: number, angle: number) => ({
+  x: 50 + radius * Math.cos(angle),
+  y: 50 + radius * Math.sin(angle),
+});
+
+// 各羽根の円弧はレンズ中心を中心とした半径 LENS_R の真円。
+// 8枚の配置間隔(45°)より円弧角(約57.3°)を大きくし、隣接羽根を重ねる。
+const BLADES: Blade[] = Array.from({ length: BLADE_COUNT }, (_, i) => {
+  const start = (i * Math.PI * 2) / BLADE_COUNT;
+  const end = start + BLADE_ARC_ANGLE;
+  const p = polar(LENS_R, start);
+  const q = polar(LENS_R, end);
+  const qOuter = polar(LENS_R + BLADE_DEPTH, end);
+  const pOuter = polar(LENS_R + BLADE_DEPTH, start);
+  const n = (v: number) => Number(v.toFixed(4));
+
+  return {
+    d: [
+      `M ${n(p.x)} ${n(p.y)}`,
+      `A ${LENS_R} ${LENS_R} 0 0 1 ${n(q.x)} ${n(q.y)}`,
+      `L ${n(qOuter.x)} ${n(qOuter.y)}`,
+      `A ${LENS_R + BLADE_DEPTH} ${LENS_R + BLADE_DEPTH} 0 0 0 ${n(pOuter.x)} ${n(pOuter.y)}`,
+      "Z",
+    ].join(" "),
+    px: p.x,
+    py: p.y,
+  };
+});
 
 const LensEmblem = ({ label }: { label: string }) => {
   const uid = useId().replace(/[:]/g, "");
@@ -75,31 +87,20 @@ const LensEmblem = ({ label }: { label: string }) => {
           <clipPath id={`${uid}-barrel`}>
             <circle cx="50" cy="50" r={LENS_R} />
           </clipPath>
-          {/* 羽根ごとの bbox に合わせて陰影を入れる（デフォルトの objectBoundingBox） */}
           <linearGradient id={`${uid}-blade`} x1="0" y1="0" x2="0.9" y2="1">
             <stop offset="0" stopColor="#8a5054" />
             <stop offset="0.5" stopColor="#5c2b2e" />
             <stop offset="1" stopColor="#331619" />
           </linearGradient>
-          <radialGradient
-            id={`${uid}-glass`}
-            cx="0.36"
-            cy="0.3"
-            r="0.78"
-          >
+          <radialGradient id={`${uid}-glass`} cx="0.36" cy="0.3" r="0.78">
             <stop offset="0" stopColor="#9a6066" />
             <stop offset="0.55" stopColor="#4a2226" />
             <stop offset="1" stopColor="#1d0c0e" />
           </radialGradient>
         </defs>
 
-        {/* 鏡筒の奥にあるガラス（開口部から見えた色） */}
         <circle cx="50" cy="50" r={LENS_R} fill={`url(#${uid}-glass)`} />
 
-        {/* ガラス上の反射。絞り羽根より奥（＝開口部から見える分だけ光る）に置く。
-            閉じているときは羽根に隠れて構わないので、左上（ガラスの明るい位置）に寄せ、
-            傾きは立てて（-24° → -40°）開口の対角に沿う形にした。
-            鏡筒の縁より外には見えないのでクリップする。 */}
         <g clipPath={`url(#${uid}-barrel)`}>
           <ellipse
             className="cover-glare"
@@ -111,9 +112,7 @@ const LensEmblem = ({ label }: { label: string }) => {
           />
         </g>
 
-        {/* 絞り羽根。鏡筒の縁より外には見えないのでクリップする。
-            回転は path 自身の CSS transform（transform-box: view-box）で行うため、
-            transform 属性は使わない（属性と CSS が競合すると属性が消える）。 */}
+        {/* 配列順に描画し、羽根が一方向に連なる積層（螺旋）を作る。 */}
         <g clipPath={`url(#${uid}-barrel)`}>
           {BLADES.map((blade, i) => (
             <path
@@ -121,12 +120,14 @@ const LensEmblem = ({ label }: { label: string }) => {
               className="cover-blade"
               d={blade.d}
               fill={`url(#${uid}-blade)`}
-              style={{ "--px": `${blade.px}px`, "--py": `${blade.py}px` } as React.CSSProperties}
+              style={{
+                "--px": `${blade.px}px`,
+                "--py": `${blade.py}px`,
+              } as React.CSSProperties}
             />
           ))}
         </g>
 
-        {/* 各羽根のピボットピン（＝回転中心と同一座標） */}
         {BLADES.map((blade, i) => (
           <circle key={i} className="cover-pin" cx={blade.px} cy={blade.py} r="1.6" />
         ))}
