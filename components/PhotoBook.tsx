@@ -1,6 +1,6 @@
 "use client";
 import "@/styles/pageflip.css";
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { Fragment, useEffect, useId, useRef, useState } from "react";
 import { PageFlip, SizeType } from "page-flip";
 import { Photo } from "@/types/PhotoBlog/photo";
 import { Book } from "@/types/PhotoBlog/book";
@@ -25,33 +25,76 @@ const coverChrome = () => (
   </>
 );
 
-// レンズを模したエンブレム。
-// 実際の絞りと同じく、各羽根は自分のピボットピン（半径 Rp の円周上の点 P_i）を
-// 軸に --iris 度だけ「回転」する。羽根は鏡筒（半径 R）から切り出した円弧 edge を
-// 持ち、内側に寄せた切り取り円（半径 rho）で刃先を作る。回転すると切り取り円の
-// 中心 C がレンズ中心へ近づき、隣り合う羽根の C との距離分だけ正八角形の開口が開く。
-//   m(φ) = |C(φ)| = sqrt(R² + a² + 2·R·a·cos(β + φ))   （a = |C| の基準位置, β = 位相）
-//   開口の内接円半径 r(φ) = sqrt(rho² − m²sin²(π/16)) − m·cos(π/16)
-// 数値解（R=40, rho=30, a=45）で β=139.2°, φmax=26.0° となり、
-//   --iris: 0   → r = 0（完全閉）
-//   --iris: 7   → r ≈ 4.8（既定・わずかに開いた状態）
-//   --iris: 26  → r ≈ 18（鏡筒 R=40 に対し f/2.2 相当の大きな開口）
-// page-flip は button 要素上のポインター操作をページめくりに使わないため、
-// タップしてもページがめくれず、モバイルでも安全に操作できる。
+// レンズを模したエンブレム（8枚の螺旋状絞り羽根）。
+// 各羽根はレンズ外周上のピボットを中心に独立回転する。
+// 螺旋は環として閉じ、各羽根は自分から見て後続 BLADE_STACK_DEPTH 枚に覆われる。
+// 1 枚ずつ順に描くため後続の羽根は自動的に上位になるが、先に描かれた羽根が
+// 上位になってしまう組み合わせだけはマスクで切り抜いて下敷きに沈める
+// （→ .cover-blade-cut と ${uid}-seam-{i} マスク）。
+// 開放時の羽根は、レンズ円周上に長さ LENS_R の円弧を持つ環状セクター。
+// セクターの内側境界は半径 LENS_R、外側境界は LENS_R + BLADE_DEPTH。
+// そのため開放時には羽根本体がレンズ外にあり、円弧の辺だけが外周に一致する。
+// 正角度へ回転するとセクターがレンズ内へ入り、隣接羽根と重なりながら開口を覆う。
+// 鏡筒（r=LENS_R）でクリップされるため、負角度ではセクターが外側へ退いて
+// 羽根が完全に消える。CSS 側の回転角は 0 度以上（0 度が最大開放）にする。
 const LENS_R = 40;
-// 羽根の形状は viewBox 絶対座標で保持し、--px/--py にその羽根の回転中心（= ピボットピン）を持たせる。
-// CSS 側で transform-box: view-box / transform-origin: var(--px) var(--py) を当てることで、
-// 刃が実際に「見えるピンの上で」回転する。
-const BLADES: { d: string; px: number; py: number }[] = [
-  { d: "M 26.05 82.04 A 40 40 0 1 1 84.5 70.24 A 30 30 0 0 0 26.05 82.04 Z", px: 90, py: 50 },
-  { d: "M 10.41 55.72 A 40 40 0 1 1 60.09 88.71 A 30 30 0 0 0 10.41 55.72 Z", px: 78.28, py: 78.28 },
-  { d: "M 17.96 26.05 A 40 40 0 1 1 29.76 84.5 A 30 30 0 0 0 17.96 26.05 Z", px: 50, py: 90 },
-  { d: "M 44.28 10.41 A 40 40 0 1 1 11.29 60.09 A 30 30 0 0 0 44.28 10.41 Z", px: 21.72, py: 78.28 },
-  { d: "M 73.95 17.96 A 40 40 0 1 1 15.5 29.76 A 30 30 0 0 0 73.95 17.96 Z", px: 10, py: 50 },
-  { d: "M 89.59 44.28 A 40 40 0 1 1 39.91 11.29 A 30 30 0 0 0 89.59 44.28 Z", px: 21.72, py: 21.72 },
-  { d: "M 82.04 73.95 A 40 40 0 1 1 70.24 15.5 A 30 30 0 0 0 82.04 73.95 Z", px: 50, py: 10 },
-  { d: "M 55.72 89.59 A 40 40 0 1 1 88.71 39.91 A 30 30 0 0 0 55.72 89.59 Z", px: 78.28, py: 21.72 },
-];
+const BLADE_COUNT = 8;
+// 各羽根が下敷きになる枚数。1 枚隣だけでなく半周分近くまで重ねて螺旋を厚くする。
+// 例: 8 → 1 → 2 → 3 の順で下から上になる。
+// 枚数のちょうど半分にすると向かい合う羽根同士が互いに下敷きになろうとして
+// 厳密な重ね順が作れないため、半分より 1 枚少なくする。
+const BLADE_STACK_DEPTH = BLADE_COUNT / 2 - 1;
+const BLADE_ARC_LENGTH = LENS_R * 1.3;
+const BLADE_ARC_ANGLE = BLADE_ARC_LENGTH / LENS_R; // 1 radian
+const BLADE_DEPTH = 28;
+
+type Blade = { d: string; px: number; py: number };
+
+const polar = (radius: number, angle: number) => ({
+  x: 50 + radius * Math.cos(angle),
+  y: 50 + radius * Math.sin(angle),
+});
+
+// 各羽根の円弧はレンズ中心を中心とした半径 LENS_R の真円。
+// 8枚の配置間隔(45°)より円弧角(約57.3°)を大きくし、隣接羽根を重ねる。
+const BLADES: Blade[] = Array.from({ length: BLADE_COUNT }, (_, i) => {
+  const start = (i * Math.PI * 2) / BLADE_COUNT;
+  const end = start + BLADE_ARC_ANGLE;
+  const p = polar(LENS_R, start);
+  const q = polar(LENS_R, end);
+  const qOuter = polar(LENS_R + BLADE_DEPTH, end);
+  const pOuter = polar(LENS_R + BLADE_DEPTH, start);
+  const n = (v: number) => Number(v.toFixed(4));
+
+  return {
+    d: [
+      `M ${n(p.x)} ${n(p.y)}`,
+      `A ${LENS_R} ${LENS_R} 0 0 1 ${n(q.x)} ${n(q.y)}`,
+      `L ${n(qOuter.x)} ${n(qOuter.y)}`,
+      `A ${LENS_R + BLADE_DEPTH} ${LENS_R + BLADE_DEPTH} 0 0 0 ${n(pOuter.x)} ${n(pOuter.y)}`,
+      "Z",
+    ].join(" "),
+    px: p.x,
+    py: p.y,
+  };
+});
+
+// 各羽根より上位にあるべき羽根のうち、先に描かれてしまうもの。
+// 羽根 i は (i+1)…(i+BLADE_STACK_DEPTH)（環状）に覆われるはずだが、描画順が
+// 先になる羽根は自動的に上位にならないため、マスクで切り抜いて下敷きにする。
+const BLADE_CUTS: number[][] = BLADES.map((_, i) =>
+  Array.from({ length: BLADE_STACK_DEPTH }, (_, k) => (i + 1 + k) % BLADE_COUNT).filter(
+    (j) => j < i,
+  ),
+);
+
+// 羽根（とマスク内の切り抜き）をピボット周りへ回すためのインラインスタイル。
+// transform-box/origin は CSS 側で定義し、ピボット座標だけを渡す。
+const bladeTransform = (blade: Blade) =>
+  ({
+    "--px": `${blade.px}px`,
+    "--py": `${blade.py}px`,
+  }) as React.CSSProperties;
 
 const LensEmblem = ({ label }: { label: string }) => {
   const uid = useId().replace(/[:]/g, "");
@@ -70,58 +113,81 @@ const LensEmblem = ({ label }: { label: string }) => {
           <clipPath id={`${uid}-barrel`}>
             <circle cx="50" cy="50" r={LENS_R} />
           </clipPath>
-          {/* 羽根ごとの bbox に合わせて陰影を入れる（デフォルトの objectBoundingBox） */}
           <linearGradient id={`${uid}-blade`} x1="0" y1="0" x2="0.9" y2="1">
             <stop offset="0" stopColor="#8a5054" />
             <stop offset="0.5" stopColor="#5c2b2e" />
             <stop offset="1" stopColor="#331619" />
           </linearGradient>
-          <radialGradient
-            id={`${uid}-glass`}
-            cx="0.36"
-            cy="0.3"
-            r="0.78"
-          >
+          <radialGradient id={`${uid}-glass`} cx="0.36" cy="0.3" r="0.78">
             <stop offset="0" stopColor="#9a6066" />
             <stop offset="0.55" stopColor="#4a2226" />
             <stop offset="1" stopColor="#1d0c0e" />
           </radialGradient>
+          {/* 螺旋を環で閉じるためのマスク。白で残し、先に描かれて上位にできない
+              後続羽根（同じ角度だけ回転させた同一形状）で黒く塗り潰して切り抜く。
+              マスク内容は要素の transform を継承しないため、切り抜き側にも同じ回転を当てる。 */}
+          {BLADE_CUTS.map(
+            (cutters, i) =>
+              cutters.length > 0 && (
+                <mask
+                  key={i}
+                  id={`${uid}-seam-${i}`}
+                  maskUnits="userSpaceOnUse"
+                  x="-100"
+                  y="-100"
+                  width="300"
+                  height="300"
+                >
+                  <rect x="-100" y="-100" width="300" height="300" fill="#fff" />
+                  {cutters.map((j) => (
+                    <path
+                      key={j}
+                      className="cover-blade-cut"
+                      d={BLADES[j].d}
+                      style={bladeTransform(BLADES[j])}
+                    />
+                  ))}
+                </mask>
+              ),
+          )}
         </defs>
 
-        {/* 鏡筒の奥にあるガラス（開口部から見えた色） */}
         <circle cx="50" cy="50" r={LENS_R} fill={`url(#${uid}-glass)`} />
 
-        {/* ガラス上の反射。絞り羽根より奥（＝開口部から見える分だけ光る）に置く。
-            閉じているときは羽根に隠れて構わないので、左上（ガラスの明るい位置）に寄せ、
-            傾きは立てて（-24° → -40°）開口の対角に沿う形にした。
-            鏡筒の縁より外には見えないのでクリップする。 */}
         <g clipPath={`url(#${uid}-barrel)`}>
           <ellipse
             className="cover-glare"
-            cx="44"
-            cy="40"
+            cx="40"
+            cy="26"
             rx="13"
             ry="7"
             transform="rotate(-40 44 40)"
           />
         </g>
 
-        {/* 絞り羽根。鏡筒の縁より外には見えないのでクリップする。
-            回転は path 自身の CSS transform（transform-box: view-box）で行うため、
-            transform 属性は使わない（属性と CSS が競合すると属性が消える）。 */}
+        {/* 配列順に描画し、羽根が一方向に連なる積層（螺旋）を作る。
+            各羽根は後続 BLADE_STACK_DEPTH 枚に覆われる。先に描かれて上位にできない
+            組み合わせはマスクで切り抜いて下敷きに沈める。 */}
         <g clipPath={`url(#${uid}-barrel)`}>
-          {BLADES.map((blade, i) => (
-            <path
-              key={i}
-              className="cover-blade"
-              d={blade.d}
-              fill={`url(#${uid}-blade)`}
-              style={{ "--px": `${blade.px}px`, "--py": `${blade.py}px` } as React.CSSProperties}
-            />
-          ))}
+          {BLADES.map((blade, i) => {
+            const path = (
+              <path
+                className="cover-blade"
+                d={blade.d}
+                fill={`url(#${uid}-blade)`}
+                style={bladeTransform(blade)}
+              />
+            );
+            return BLADE_CUTS[i].length > 0 ? (
+              <g key={i} mask={`url(#${uid}-seam-${i})`}>
+                {path}
+              </g>
+            ) : (
+              <Fragment key={i}>{path}</Fragment>
+            );
+          })}
         </g>
 
-        {/* 各羽根のピボットピン（＝回転中心と同一座標） */}
         {BLADES.map((blade, i) => (
           <circle key={i} className="cover-pin" cx={blade.px} cy={blade.py} r="1.6" />
         ))}

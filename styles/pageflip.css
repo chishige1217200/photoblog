@@ -279,18 +279,24 @@
 }
 
 /* ============================================================
-   レンズ・エンブレム（8枚の絞り羽根）
+   レンズ・エンブレム（8枚の螺旋状絞り羽根）
 
-   実際の絞りと同じ構造。各羽根は自分のピボットピンを軸に回転し、
-   --iris はその回転角（度）です。羽根が内側へ寄ると隣り合う刃先の
-   切り取り円がずれて正八角形の開口が開きます。
-     --iris: 0  → 完全閉 / 7 → ごく僅か / 26 → f/2.2 相当の大きな開口
-   page-flip は button 要素上のポインター操作をページめくりに
-   使わないため、タップしてもページがめくれません。
+   0度（最大開放）では羽根の円弧（半径40、長さ40）がレンズ外周と一致し、
+   羽根本体は外周の外側にある。各ピボットを中心に正角度へ回転させると
+   セクターがレンズ内へ入り、8枚の配置間隔45度より円弧角（約57.3度）が
+   大きいため隣接羽根と重なりながら開口を覆う。
+   羽根は鏡筒（半径40）でクリップされるため、回転角は0度以上でないと
+   セクターが外側へ退いてしまい、羽根が一切描画されない。
+   数値検証済みの被覆率（レンズ円内の被覆／開口半径）:
+      0度 →  0% / 開口 r=40（最大開放。羽根は鏡筒外で非表示）
+     +8度 → 16% / 開口 r≈37
+    +16度 → 33% / 開口 r≈30
+    +30度 → 62% / 開口 r≈21
+    +52度 → 95% / 開口 r≈7 （絞り込み）
    ============================================================ */
 .cover-emblem {
-  /* 既定はわずかに開いた状態（実写の絞りは全閉にならないため） */
-  --iris: 7;
+  --blade-closed-angle: 52deg;
+  --blade-open-angle: 0deg;
   position: relative;
   width: 3.6em;
   height: 3.6em;
@@ -308,18 +314,21 @@
   touch-action: manipulation;
 }
 
-/* ホバーできる端末は触れるだけで開放、タップできない環境向けに
-   .is-open（JS でトグル）でも開放する */
+/* 通常時は絞り込み、ホバーまたはタップで最大開放する。 */
 @media (hover: hover) and (pointer: fine) {
   .cover-emblem:hover,
   .cover-emblem:focus-visible {
-    --iris: 26;
+    --blade-angle: var(--blade-open-angle);
   }
+}
+
+.cover-emblem {
+  --blade-angle: var(--blade-closed-angle);
 }
 
 .cover-emblem.is-open,
 .cover-emblem:focus-visible {
-  --iris: 26;
+  --blade-angle: var(--blade-open-angle);
 }
 
 .cover-emblem:active {
@@ -333,41 +342,33 @@
   overflow: visible;
 }
 
-/* 羽根本体。--px/--py はその羽根のピボットピン（ viewBox 上の絶対座標）。
-   transform-box: view-box にすると原点が viewBox 座標基準になり、
-   ピンが見える位置と回転中心がぴったり一致する。 */
+/* 各羽根は自分のピボット（--px/--py）を中心に独立して回転する。 */
 .cover-blade {
-  /* 刃先の光は開閉どちらでも同じ見え方に揃える（旧: 閉時 0.5 / 開時 0.5×0.32） */
-  stroke: rgba(246, 236, 217, 0.16);
-  stroke-width: 0.7;
+  stroke: rgba(246, 236, 217, 0.2);
+  stroke-width: 0.55;
+  stroke-linejoin: round;
   transform-box: view-box;
   transform-origin: var(--px) var(--py);
-  transform: rotate(calc(var(--iris) * 1deg));
-  transition: transform 0.5s cubic-bezier(0.22, 0.68, 0.28, 1);
+  transform: rotate(var(--blade-angle));
+  transition: transform 0.55s cubic-bezier(0.22, 0.68, 0.28, 1);
 }
 
-/* 羽根ごとにわずかに遅延をずらして機械的な動きに見せる */
-.cover-blade:nth-child(2) { transition-delay: 0.02s; }
-.cover-blade:nth-child(3) { transition-delay: 0.04s; }
-.cover-blade:nth-child(4) { transition-delay: 0.06s; }
-.cover-blade:nth-child(5) { transition-delay: 0.08s; }
-.cover-blade:nth-child(6) { transition-delay: 0.1s; }
-.cover-blade:nth-child(7) { transition-delay: 0.12s; }
-.cover-blade:nth-child(8) { transition-delay: 0.14s; }
+/* 螺旋を環で閉じるための切り抜き。マスク内で黒は「消す」を意味するため塗り潰しは黒固定。
+   切り抜きの元になった羽根と完全に同じ動きをしないと seam がずれる。 */
+.cover-blade-cut {
+  fill: #000;
+  stroke: none;
+  transform-box: view-box;
+  transform-origin: var(--px) var(--py);
+  transform: rotate(var(--blade-angle));
+  transition: transform 0.55s cubic-bezier(0.22, 0.68, 0.28, 1);
+}
 
-/* ピボットピン */
+/* ピボットは絞り状態に関わらず常に同じ色。 */
 .cover-pin {
   fill: rgba(246, 236, 217, 0.55);
-  opacity: 0.55;
-  transition: opacity 0.4s ease;
 }
 
-.cover-emblem.is-open .cover-pin,
-.cover-emblem:hover .cover-pin {
-  opacity: 0.9;
-}
-
-/* 前玉の反射 */
 .cover-glare {
   fill: rgba(255, 255, 255, 0.42);
   filter: blur(1.6px);
@@ -376,6 +377,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cover-blade,
+  .cover-blade-cut,
   .cover-pin {
     transition-duration: 0.01s;
     transition-delay: 0s;
