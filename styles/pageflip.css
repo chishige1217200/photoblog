@@ -353,6 +353,17 @@
   transition: transform 0.55s cubic-bezier(0.22, 0.68, 0.28, 1);
 }
 
+/* 螺旋を環で閉じるための切り抜き。マスク内で黒は「消す」を意味するため塗り潰しは黒固定。
+   切り抜きの元になった羽根と完全に同じ動きをしないと seam がずれる。 */
+.cover-blade-cut {
+  fill: #000;
+  stroke: none;
+  transform-box: view-box;
+  transform-origin: var(--px) var(--py);
+  transform: rotate(var(--blade-angle));
+  transition: transform 0.55s cubic-bezier(0.22, 0.68, 0.28, 1);
+}
+
 .cover-pin {
   fill: rgba(246, 236, 217, 0.55);
   opacity: 0.55;
@@ -372,6 +383,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cover-blade,
+  .cover-blade-cut,
   .cover-pin {
     transition-duration: 0.01s;
     transition-delay: 0s;

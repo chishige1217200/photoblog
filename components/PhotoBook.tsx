@@ -1,6 +1,6 @@
 "use client";
 import "@/styles/pageflip.css";
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { Fragment, useEffect, useId, useRef, useState } from "react";
 import { PageFlip, SizeType } from "page-flip";
 import { Photo } from "@/types/PhotoBlog/photo";
 import { Book } from "@/types/PhotoBlog/book";
@@ -27,6 +27,10 @@ const coverChrome = () => (
 
 // レンズを模したエンブレム（8枚の螺旋状絞り羽根）。
 // 各羽根はレンズ外周上のピボットを中心に独立回転する。
+// 螺旋は環として閉じ、各羽根は自分から見て後続 BLADE_STACK_DEPTH 枚に覆われる。
+// 1 枚ずつ順に描くため後続の羽根は自動的に上位になるが、先に描かれた羽根が
+// 上位になってしまう組み合わせだけはマスクで切り抜いて下敷きに沈める
+// （→ .cover-blade-cut と ${uid}-seam-{i} マスク）。
 // 開放時の羽根は、レンズ円周上に長さ LENS_R の円弧を持つ環状セクター。
 // セクターの内側境界は半径 LENS_R、外側境界は LENS_R + BLADE_DEPTH。
 // そのため開放時には羽根本体がレンズ外にあり、円弧の辺だけが外周に一致する。
@@ -35,7 +39,12 @@ const coverChrome = () => (
 // 羽根が完全に消える。CSS 側の回転角は 0 度以上（0 度が最大開放）にする。
 const LENS_R = 40;
 const BLADE_COUNT = 8;
-const BLADE_ARC_LENGTH = LENS_R * 2;
+// 各羽根が下敷きになる枚数。1 枚隣だけでなく半周分近くまで重ねて螺旋を厚くする。
+// 例: 8 → 1 → 2 → 3 の順で下から上になる。
+// 枚数のちょうど半分にすると向かい合う羽根同士が互いに下敷きになろうとして
+// 厳密な重ね順が作れないため、半分より 1 枚少なくする。
+const BLADE_STACK_DEPTH = BLADE_COUNT / 2 - 1;
+const BLADE_ARC_LENGTH = LENS_R * 1.3;
 const BLADE_ARC_ANGLE = BLADE_ARC_LENGTH / LENS_R; // 1 radian
 const BLADE_DEPTH = 28;
 
@@ -70,6 +79,23 @@ const BLADES: Blade[] = Array.from({ length: BLADE_COUNT }, (_, i) => {
   };
 });
 
+// 各羽根より上位にあるべき羽根のうち、先に描かれてしまうもの。
+// 羽根 i は (i+1)…(i+BLADE_STACK_DEPTH)（環状）に覆われるはずだが、描画順が
+// 先になる羽根は自動的に上位にならないため、マスクで切り抜いて下敷きにする。
+const BLADE_CUTS: number[][] = BLADES.map((_, i) =>
+  Array.from({ length: BLADE_STACK_DEPTH }, (_, k) => (i + 1 + k) % BLADE_COUNT).filter(
+    (j) => j < i,
+  ),
+);
+
+// 羽根（とマスク内の切り抜き）をピボット周りへ回すためのインラインスタイル。
+// transform-box/origin は CSS 側で定義し、ピボット座標だけを渡す。
+const bladeTransform = (blade: Blade) =>
+  ({
+    "--px": `${blade.px}px`,
+    "--py": `${blade.py}px`,
+  }) as React.CSSProperties;
+
 const LensEmblem = ({ label }: { label: string }) => {
   const uid = useId().replace(/[:]/g, "");
   const [open, setOpen] = useState(false);
@@ -97,6 +123,33 @@ const LensEmblem = ({ label }: { label: string }) => {
             <stop offset="0.55" stopColor="#4a2226" />
             <stop offset="1" stopColor="#1d0c0e" />
           </radialGradient>
+          {/* 螺旋を環で閉じるためのマスク。白で残し、先に描かれて上位にできない
+              後続羽根（同じ角度だけ回転させた同一形状）で黒く塗り潰して切り抜く。
+              マスク内容は要素の transform を継承しないため、切り抜き側にも同じ回転を当てる。 */}
+          {BLADE_CUTS.map(
+            (cutters, i) =>
+              cutters.length > 0 && (
+                <mask
+                  key={i}
+                  id={`${uid}-seam-${i}`}
+                  maskUnits="userSpaceOnUse"
+                  x="-100"
+                  y="-100"
+                  width="300"
+                  height="300"
+                >
+                  <rect x="-100" y="-100" width="300" height="300" fill="#fff" />
+                  {cutters.map((j) => (
+                    <path
+                      key={j}
+                      className="cover-blade-cut"
+                      d={BLADES[j].d}
+                      style={bladeTransform(BLADES[j])}
+                    />
+                  ))}
+                </mask>
+              ),
+          )}
         </defs>
 
         <circle cx="50" cy="50" r={LENS_R} fill={`url(#${uid}-glass)`} />
@@ -112,20 +165,27 @@ const LensEmblem = ({ label }: { label: string }) => {
           />
         </g>
 
-        {/* 配列順に描画し、羽根が一方向に連なる積層（螺旋）を作る。 */}
+        {/* 配列順に描画し、羽根が一方向に連なる積層（螺旋）を作る。
+            各羽根は後続 BLADE_STACK_DEPTH 枚に覆われる。先に描かれて上位にできない
+            組み合わせはマスクで切り抜いて下敷きに沈める。 */}
         <g clipPath={`url(#${uid}-barrel)`}>
-          {BLADES.map((blade, i) => (
-            <path
-              key={i}
-              className="cover-blade"
-              d={blade.d}
-              fill={`url(#${uid}-blade)`}
-              style={{
-                "--px": `${blade.px}px`,
-                "--py": `${blade.py}px`,
-              } as React.CSSProperties}
-            />
-          ))}
+          {BLADES.map((blade, i) => {
+            const path = (
+              <path
+                className="cover-blade"
+                d={blade.d}
+                fill={`url(#${uid}-blade)`}
+                style={bladeTransform(blade)}
+              />
+            );
+            return BLADE_CUTS[i].length > 0 ? (
+              <g key={i} mask={`url(#${uid}-seam-${i})`}>
+                {path}
+              </g>
+            ) : (
+              <Fragment key={i}>{path}</Fragment>
+            );
+          })}
         </g>
 
         {BLADES.map((blade, i) => (
