@@ -157,8 +157,8 @@ const LensEmblem = ({ label }: { label: string }) => {
         <g clipPath={`url(#${uid}-barrel)`}>
           <ellipse
             className="cover-glare"
-            cx="44"
-            cy="40"
+            cx="40"
+            cy="26"
             rx="13"
             ry="7"
             transform="rotate(-40 44 40)"
