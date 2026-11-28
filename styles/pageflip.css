@@ -281,16 +281,21 @@
 /* ============================================================
    レンズ・エンブレム（8枚の絞り羽根）
 
-   実際の絞りと同じ構造。各羽根は自分のピボットピンを軸に回転し、
-   --iris はその回転角（度）です。羽根が内側へ寄ると隣り合う刃先の
-   切り取り円がずれて正八角形の開口が開きます。
-     --iris: 0  → 完全閉 / 7 → ごく僅か / 26 → f/2.2 相当の大きな開口
+   実際の絞りと同じ構造。各羽根は自分のピボットピン（半径 Rp の円周上の点）を
+   軸に回転し、刃先は「そのピンから伸びる直線」そのもの。羽根を φ 回すと
+   刃先の直線もピン周りに回るので、開口は常に中央の正八角形として開く。
+   開口半径は r(φ) = Rp·sin(φ)（Rp=34）。
+     --iris: 0  → 完全閉（刃先が中心で交わり風車状に隙間なく重なる）
+     --iris: 8  → r ≈ 4.7（ごく僅か）
+     --iris: 32 → r ≈ 18（f/2.2 相当の大きな開口）
+   羽根は同時に動く（実写の絞りは一枚ずつ遅れて動かない）ため、
+   transition-delay の段差は付けない。
    page-flip は button 要素上のポインター操作をページめくりに
    使わないため、タップしてもページがめくれません。
    ============================================================ */
 .cover-emblem {
   /* 既定はわずかに開いた状態（実写の絞りは全閉にならないため） */
-  --iris: 7;
+  --iris: 8;
   position: relative;
   width: 3.6em;
   height: 3.6em;
@@ -313,13 +318,13 @@
 @media (hover: hover) and (pointer: fine) {
   .cover-emblem:hover,
   .cover-emblem:focus-visible {
-    --iris: 26;
+    --iris: 32;
   }
 }
 
 .cover-emblem.is-open,
 .cover-emblem:focus-visible {
-  --iris: 26;
+  --iris: 32;
 }
 
 .cover-emblem:active {
@@ -346,14 +351,8 @@
   transition: transform 0.5s cubic-bezier(0.22, 0.68, 0.28, 1);
 }
 
-/* 羽根ごとにわずかに遅延をずらして機械的な動きに見せる */
-.cover-blade:nth-child(2) { transition-delay: 0.02s; }
-.cover-blade:nth-child(3) { transition-delay: 0.04s; }
-.cover-blade:nth-child(4) { transition-delay: 0.06s; }
-.cover-blade:nth-child(5) { transition-delay: 0.08s; }
-.cover-blade:nth-child(6) { transition-delay: 0.1s; }
-.cover-blade:nth-child(7) { transition-delay: 0.12s; }
-.cover-blade:nth-child(8) { transition-delay: 0.14s; }
+/* 羽根は同時に動く（実写の絞りは一枚ずつ遅れて動かない）。
+   遅延の段差は開口の偏心として現れるため付けない。 */
 
 /* ピボットピン */
 .cover-pin {
