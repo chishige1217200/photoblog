@@ -364,15 +364,9 @@
   transition: transform 0.55s cubic-bezier(0.22, 0.68, 0.28, 1);
 }
 
+/* ピボットは絞り状態に関わらず常に同じ色。 */
 .cover-pin {
   fill: rgba(246, 236, 217, 0.55);
-  opacity: 0.55;
-  transition: opacity 0.4s ease;
-}
-
-.cover-emblem.is-open .cover-pin,
-.cover-emblem:hover .cover-pin {
-  opacity: 0.9;
 }
 
 .cover-glare {
