@@ -229,7 +229,7 @@ const PhotoBook: React.FC<Props> = ({
   useEffect(() => {
     if (!ready) return;
     if (!bookRef.current) return;
-    // 初回レンダリングは GetWindowSize() が 0 を返すため、サイズが確定するまで待機する
+    // 配置領域の実測値が 0 のうちはページサイズが未確定なので待機する
     if (width <= 0 || height <= 0) return;
 
     const container = bookRef.current;
