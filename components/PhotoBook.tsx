@@ -5,6 +5,7 @@ import { PageFlip, SizeType } from "page-flip";
 import { Photo } from "@/types/PhotoBlog/photo";
 import { Book } from "@/types/PhotoBlog/book";
 import Image from "next/image";
+import { Lens } from "./ui/lens";
 
 type Props = {
   photos: Photo[];
@@ -339,13 +340,23 @@ const PhotoBook: React.FC<Props> = ({
                     aspectRatio: `${thumbnail.width} / ${thumbnail.height}`,
                   }}
                 >
-                  <Image
-                    src={thumbnail.url}
-                    alt={book?.title ?? ""}
-                    width={thumbnail.width}
-                    height={thumbnail.height}
-                    loading="eager"
-                  />
+                  {/* h-full w-full でマット内容領域いっぱいに広げ、
+                      .cover-photo img の contain 表示を拡大鏡のコピーにも
+                      適用して元画像と位置がずれないようにする */}
+                  <Lens
+                    zoomFactor={2}
+                    lensSize={150}
+                    ariaLabel="表紙画像の拡大表示"
+                    className="h-full w-full"
+                  >
+                    <Image
+                      src={thumbnail.url}
+                      alt={book?.title ?? ""}
+                      width={thumbnail.width}
+                      height={thumbnail.height}
+                      loading="eager"
+                    />
+                  </Lens>
                 </div>
               </figure>
             ) : (
@@ -412,14 +423,23 @@ const PhotoBook: React.FC<Props> = ({
                   onLoad={handleImageLoad}
                   alt={photo.title ?? ""}
                 /> */}
-                <Image
-                  src={photo.photograph?.url ?? ""}
-                  alt={photo.title ?? ""}
-                  width={photo.photograph?.width ?? 0}
-                  height={photo.photograph?.height ?? 0}
-                  loading="eager"
-                  onLoad={handleImageLoad}
-                />
+                {/* image-area を満たすコンテナにすることで、拡大鏡のコピーと
+                    元画像の位置がずれない（.image-area img で contain 表示） */}
+                <Lens
+                  zoomFactor={2}
+                  lensSize={170}
+                  ariaLabel={`${photo.title ?? "写真"} の拡大表示`}
+                  className="h-full w-full"
+                >
+                  <Image
+                    src={photo.photograph?.url ?? ""}
+                    alt={photo.title ?? ""}
+                    width={photo.photograph?.width ?? 0}
+                    height={photo.photograph?.height ?? 0}
+                    loading="eager"
+                    onLoad={handleImageLoad}
+                  />
+                </Lens>
               </div>
 
               <div className="info-area font-medium text-zinc-950 dark:text-zinc-50">
