@@ -1,9 +1,14 @@
 /* 背景を木目風に */
 .photo-shelf {
+  /* 間隔・余白。狭い画面では media query で縮小する（下の calc と連動させるため
+     変数にまとめている）。 */
+  --shelf-gap: 32px;
+  --shelf-padding: 40px;
+
   display: flex;
   flex-wrap: wrap;
-  gap: 32px;
-  padding: 40px;
+  gap: var(--shelf-gap);
+  padding: var(--shelf-padding);
 
   background: repeating-linear-gradient(
     0deg,
@@ -28,10 +33,23 @@
 .photo-item {
   text-decoration: none;
   color: #222;
-  width: 160px;
+  /* 狭い画面（スマートフォン）でも 1 行に 2 枚並ぶよう、最大 160px としつつ
+     棚の幅（padding 除く）の半分を超えない幅にする。
+     2 枚分の幅 = 幅 × 2 + gap が棚幅以下であればよいので、
+     幅の上限は (棚幅 - gap) / 2 となる。 */
+  width: min(160px, calc((100% - var(--shelf-gap)) / 2));
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
+}
+
+/* スマートフォンなどの狭い画面では棚の余白・間隔を詰める */
+@media (max-width: 640px) {
+  .photo-shelf {
+    --shelf-gap: 16px;
+    --shelf-padding: 16px;
+  }
 }
 
 /* フォト（カード） */
