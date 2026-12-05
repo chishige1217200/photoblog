@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import sharp, { type Metadata, type OutputInfo } from "sharp";
 
 /**
  * アップロード画像を、microCMS が受け付けられるサイズまで確実に圧縮する。
@@ -57,7 +57,7 @@ async function isAlreadyCompliant(
   buffer: Buffer,
   maxBytes: number,
 ): Promise<boolean> {
-  let meta: sharp.Metadata;
+  let meta: Metadata;
   try {
     meta = await sharp(buffer).metadata();
   } catch {
@@ -105,7 +105,7 @@ export async function compressToBudget(
 
   // 最大辺まで縮小した raw ピクセルを一度だけ作る
   let data: Buffer;
-  let info: sharp.OutputInfo;
+  let info: OutputInfo;
   try {
     const result = await sharp(input, { failOn: "none" })
       .rotate()
