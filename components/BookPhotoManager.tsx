@@ -37,6 +37,7 @@ import {
 import { toaster } from "./ui/toaster";
 import PhotoForm from "./PhotoForm";
 import { cmsSquareThumbUrl } from "@/lib/microcmsImage";
+import { prepareForUpload } from "@/lib/imagePrepare";
 
 // 並び替えグリッドは 2〜5 列（1セルあたり最大で約 215px 四方）。
 // 2 倍 DPR まで考慮した正方形サムネイルを CDN 側に生成させる。
@@ -507,9 +508,10 @@ function AddPhotoDialog({
       mode === "upload"
         ? files.map((file) => ({
             label: file.name,
-            formData: () => {
+            formData: async () => {
               const formData = new FormData();
-              formData.append("file", file);
+              // サーバーに届く前に縮小し、リクエストボディ・上限サイズを超過させない
+              formData.append("file", await prepareForUpload(file));
               const derived = deriveTitle(file.name);
               if (derived) formData.append("title", derived);
               return formData;
@@ -517,7 +519,7 @@ function AddPhotoDialog({
           }))
         : Array.from(selectedPhotoIds).map((photoId) => ({
             label: photoId,
-            formData: () => {
+            formData: async () => {
               const formData = new FormData();
               formData.append("photoId", photoId);
               return formData;
@@ -546,7 +548,7 @@ function AddPhotoDialog({
       try {
         const res = await fetch(`/api/book/${bookId}/photo`, {
           method: "POST",
-          body: targets[i].formData(),
+          body: await targets[i].formData(),
         });
         if (!res.ok) {
           failed += 1;

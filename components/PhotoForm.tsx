@@ -13,6 +13,7 @@ import { useState } from "react";
 import { HiUpload } from "react-icons/hi";
 import { toaster } from "./ui/toaster";
 import { Lens } from "./ui/lens";
+import { ImagePrepareError, prepareForUpload } from "@/lib/imagePrepare";
 
 type Props = {
   /** 編集対象のフォトID。未指定の場合は作成用のフォームとして振る舞う */
@@ -52,19 +53,20 @@ export default function PhotoForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const formData = new FormData();
-    if (file) {
-      formData.append("file", file);
-    }
-    // 空欄でも明示的に送信し、クリアできるようにする
-    formData.append("title", title);
-    formData.append("caption", caption);
-    formData.append("shotAt", shotAt);
-
     if (!photoId) return;
 
     setLoading(true);
     try {
+      const formData = new FormData();
+      if (file) {
+        // サーバーに届く前に縮小し、リクエストボディ・上限サイズを超過させない
+        formData.append("file", await prepareForUpload(file));
+      }
+      // 空欄でも明示的に送信し、クリアできるようにする
+      formData.append("title", title);
+      formData.append("caption", caption);
+      formData.append("shotAt", shotAt);
+
       const res = await fetch(`/api/photo/${photoId}`, {
         method: "PATCH",
         body: formData,
@@ -90,7 +92,12 @@ export default function PhotoForm({
     } catch (err) {
       console.error(err);
       toaster.create({
-        title: "エラーが発生しました",
+        title:
+          err instanceof ImagePrepareError
+            ? "画像の準備に失敗しました"
+            : "エラーが発生しました",
+        description:
+          err instanceof ImagePrepareError ? err.message : undefined,
         type: "error",
         closable: true,
       });

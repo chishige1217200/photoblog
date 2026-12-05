@@ -1,11 +1,11 @@
 "use client";
 import "@/styles/photoboard.css";
-import { Button, HStack } from "@chakra-ui/react";
+import { Button, Dialog, HStack } from "@chakra-ui/react";
 import { Photo, Photos } from "@/types/PhotoBlog/photo";
 import Image from "next/image";
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import SearchToolbar from "./SearchToolbar";
+import PhotoForm from "./PhotoForm";
 import { toaster } from "./ui/toaster";
 import { cmsThumbUrl } from "@/lib/microcmsImage";
 
@@ -19,6 +19,8 @@ export default function PhotoBoard() {
   const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
+  // 編集ダイアログ対象（ブック編集画面と同じく一覧のフォトをそのまま使う）
+  const [editingPhoto, setEditingPhoto] = useState<Photo | null>(null);
 
   // 絞り込み検索条件
   const [keyword, setKeyword] = useState("");
@@ -36,6 +38,15 @@ export default function PhotoBoard() {
     if (!res.ok) return null;
     return (await res.json()) as Photos;
   }, [keyword, limit, page]);
+
+  // 現在の検索条件で一覧を再取得して反映する
+  const refresh = useCallback(async () => {
+    const data = await fetchPhotos();
+    if (data) {
+      setPhotos(data.contents);
+      setTotalCount(data.totalCount);
+    }
+  }, [fetchPhotos]);
 
   useEffect(() => {
     let cancelled = false;
@@ -145,12 +156,12 @@ export default function PhotoBoard() {
               {photo.isOwner && (
                 <HStack gap="2" mt="2">
                   <Button
-                    asChild
                     size="xs"
                     variant="solid"
                     colorPalette="gray"
+                    onClick={() => setEditingPhoto(photo)}
                   >
-                    <Link href={`/photo/edit/${photo.id}`}>編集</Link>
+                    編集
                   </Button>
                   <Button
                     size="xs"
@@ -167,6 +178,49 @@ export default function PhotoBoard() {
           ))
         )}
       </div>
+
+      <Dialog.Root
+        lazyMount
+        placement="top"
+        open={editingPhoto !== null}
+        onOpenChange={(e) => {
+          if (!e.open) setEditingPhoto(null);
+        }}
+      >
+        <Dialog.Backdrop />
+        <Dialog.Positioner>
+          <Dialog.Content maxW="lg">
+            <Dialog.Header>
+              <Dialog.Title>フォトを編集</Dialog.Title>
+              <Dialog.Description>
+                フォトの情報を変更します。
+              </Dialog.Description>
+            </Dialog.Header>
+            <Dialog.Body>
+              {editingPhoto && (
+                <PhotoForm
+                  key={editingPhoto.id}
+                  photoId={editingPhoto.id}
+                  initialTitle={editingPhoto.title ?? ""}
+                  initialCaption={editingPhoto.caption ?? ""}
+                  // date入力欄はYYYY-MM-DD形式を要求するため、日付部分のみを渡す
+                  initialShotAt={editingPhoto.shotAt?.slice(0, 10) ?? ""}
+                  initialImageUrl={editingPhoto.photograph?.url}
+                  onSuccess={() => {
+                    setEditingPhoto(null);
+                    refresh();
+                  }}
+                />
+              )}
+            </Dialog.Body>
+            <Dialog.CloseTrigger asChild>
+              <Button variant="ghost" size="sm">
+                閉じる
+              </Button>
+            </Dialog.CloseTrigger>
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Dialog.Root>
     </>
   );
 }

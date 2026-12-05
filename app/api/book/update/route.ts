@@ -10,7 +10,7 @@ import {
   isOwner,
   RegistCmsPhoto,
 } from "@/types/microCMS/photo";
-import sharp from "sharp";
+import { compressFileToBudget, ImageCompressError } from "@/lib/imageCompress";
 
 export async function POST(req: Request) {
   const session = await getUserSession();
@@ -97,9 +97,16 @@ export async function POST(req: Request) {
     thumbnail = photo.photograph.url;
     console.log("Thumbnail from existing photo: ", thumbnailPhotoId);
   } else if (file) {
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-    const noExifBuffer = await sharp(buffer).jpeg({ quality: 90 }).toBuffer();
+    // sharpでEXIFを除去し、microCMSの上限内に圧縮する
+    let noExifBuffer: Buffer;
+    try {
+      noExifBuffer = await compressFileToBudget(file);
+    } catch (err) {
+      if (err instanceof ImageCompressError) {
+        return new Response(err.message, { status: 413 });
+      }
+      throw err;
+    }
 
     const uploadForm = new FormData();
     uploadForm.append(

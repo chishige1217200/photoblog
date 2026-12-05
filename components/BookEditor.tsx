@@ -26,6 +26,7 @@ import { Lens } from "./ui/lens";
 import { CmsBook, convertToList } from "@/types/microCMS/book";
 import { Photo } from "@/types/PhotoBlog/photo";
 import { cmsSquareThumbUrl } from "@/lib/microcmsImage";
+import { prepareForUpload, ImagePrepareError } from "@/lib/imagePrepare";
 
 const PICKER_THUMB_SIZE = 320;
 
@@ -194,26 +195,27 @@ export default function BookEditor({ id, onSaved }: BookEditorProps) {
       return;
     }
 
-    const formData = new FormData();
-    formData.append("title", title);
-    formData.append("subTitle", subTitle);
-    formData.append("author", author);
-    formData.append("isPrivate", String(isPrivate));
-    viewers.forEach((v) => formData.append("viewers", v));
-    editors.forEach((v) => formData.append("editors", v));
-    if (thumbnailMode === "existing") {
-      formData.append("thumbnailPhotoId", selectedPhotoId!);
-    } else if (file) {
-      formData.append("file", file);
-    }
-
     const endpoint = id ? "/api/book/update" : "/api/book/create";
-    if (id) {
-      formData.append("id", id);
-    }
 
     setLoading(true);
     try {
+      const formData = new FormData();
+      formData.append("title", title);
+      formData.append("subTitle", subTitle);
+      formData.append("author", author);
+      formData.append("isPrivate", String(isPrivate));
+      viewers.forEach((v) => formData.append("viewers", v));
+      editors.forEach((v) => formData.append("editors", v));
+      if (thumbnailMode === "existing") {
+        formData.append("thumbnailPhotoId", selectedPhotoId!);
+      } else if (file) {
+        // サーバーに届く前に縮小し、リクエストボディ・上限サイズを超過させない
+        formData.append("file", await prepareForUpload(file));
+      }
+      if (id) {
+        formData.append("id", id);
+      }
+
       const res = await fetch(endpoint, {
         method: "POST",
         body: formData,
@@ -244,7 +246,12 @@ export default function BookEditor({ id, onSaved }: BookEditorProps) {
     } catch (err) {
       console.error(err);
       toaster.create({
-        title: "エラーが発生しました",
+        title:
+          err instanceof ImagePrepareError
+            ? "画像の準備に失敗しました"
+            : "エラーが発生しました",
+        description:
+          err instanceof ImagePrepareError ? err.message : undefined,
         type: "error",
         closable: true,
       });
