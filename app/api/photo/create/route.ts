@@ -1,7 +1,7 @@
 import { getUserSession } from "@/lib/sessionManager";
 import { UploadImageResponse } from "@/types/microCMS/image";
 import { RegistCmsPhoto } from "@/types/microCMS/photo";
-import sharp from "sharp";
+import { compressFileToBudget, ImageCompressError } from "@/lib/imageCompress";
 
 export async function POST(req: Request) {
   const session = await getUserSession();
@@ -25,10 +25,16 @@ export async function POST(req: Request) {
     (formData.get("shotAt") as string) || undefined;
   const ownerUserId: string | undefined = session.user?.email || undefined;
 
-  // sharpでEXIFを除去
-  const arrayBuffer = await file.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
-  const noExifBuffer = await sharp(buffer).jpeg({ quality: 90 }).toBuffer();
+  // sharpでEXIFを除去し、microCMSの上限内に圧縮する
+  let noExifBuffer: Buffer;
+  try {
+    noExifBuffer = await compressFileToBudget(file);
+  } catch (err) {
+    if (err instanceof ImageCompressError) {
+      return new Response(err.message, { status: 413 });
+    }
+    throw err;
+  }
 
   // microCMS送信用のFormDataを作成
   const uploadForm = new FormData();

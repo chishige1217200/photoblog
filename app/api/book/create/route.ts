@@ -2,7 +2,7 @@ import { getUserSession } from "@/lib/sessionManager";
 import { convertFromList } from "@/types/microCMS/book";
 import { UploadImageResponse } from "@/types/microCMS/image";
 import { CmsPhoto, RegistCmsPhoto, isOwner } from "@/types/microCMS/photo";
-import sharp from "sharp";
+import { compressFileToBudget, ImageCompressError } from "@/lib/imageCompress";
 
 export async function POST(req: Request) {
   const session = await getUserSession();
@@ -71,10 +71,16 @@ export async function POST(req: Request) {
     thumbnail = photo.photograph.url;
     console.log("Thumbnail from existing photo: ", thumbnailPhotoId);
   } else {
-    // 新規アップロード：sharpでEXIFを除去
-    const arrayBuffer = await file!.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-    const noExifBuffer = await sharp(buffer).jpeg({ quality: 90 }).toBuffer();
+    // 新規アップロード：sharpでEXIFを除去し、microCMSの上限内に圧縮する
+    let noExifBuffer: Buffer;
+    try {
+      noExifBuffer = await compressFileToBudget(file!);
+    } catch (err) {
+      if (err instanceof ImageCompressError) {
+        return new Response(err.message, { status: 413 });
+      }
+      throw err;
+    }
 
     // サムネイルをmicroCMSにアップロード
     const uploadForm = new FormData();
